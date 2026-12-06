@@ -9,6 +9,11 @@ const expenseSchema = new mongoose.Schema(
       index: true,
     },
 
+    module: {
+      type: String,
+      default: null,
+    },
+
     title: {
       type: String,
       required: true,

@@ -85,4 +85,6 @@ const mtushPurchaseSchema = new mongoose.Schema(
 mtushPurchaseSchema.index({ business: 1, purchaseDate: -1 });
 mtushPurchaseSchema.index({ business: 1, purchaseType: 1, createdAt: -1 });
 
-module.exports = mongoose.model("MtushPurchase", mtushPurchaseSchema);
+module.exports =
+  mongoose.models.MtushPurchase ||
+  mongoose.model("MtushPurchase", mtushPurchaseSchema);

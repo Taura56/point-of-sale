@@ -1,5 +1,8 @@
 const Business = require("../models/Business");
-const { getEnabledBusinessModules } = require("../constants/businessModules");
+const {
+  IMPLEMENTED_BUSINESS_MODULE_KEYS,
+  getEnabledBusinessModules,
+} = require("../constants/businessModules");
 
 const getBusinessSettings = async (req, res) => {
   const business = req.business;
@@ -34,7 +37,9 @@ const updateBusinessSettings = async (req, res) => {
 
   if (
     businessType !== undefined &&
-    !Business.schema.path("businessType").enumValues.includes(businessType)
+    (!Business.schema.path("businessType").enumValues.includes(businessType) ||
+      (businessType !== "mixed" &&
+        !IMPLEMENTED_BUSINESS_MODULE_KEYS.includes(businessType)))
   ) {
     return res.status(400).json({
       success: false,
@@ -80,6 +85,7 @@ const updateBusinessSettings = async (req, res) => {
           id: business._id,
           name: business.name,
           businessType: business.businessType,
+          enabledModules: getEnabledBusinessModules(business),
           phone: business.phone,
           email: business.email,
           location: business.location,

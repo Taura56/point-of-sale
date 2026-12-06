@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import 'product_sales_screen.dart';
 import '../services/api_service.dart';
 import '../services/token_service.dart';
 import '../widgets/date_period_filter.dart';
@@ -14,14 +15,14 @@ class CyberServicesScreen extends StatefulWidget {
 
 class _CyberServicesScreenState extends State<CyberServicesScreen> {
   List<dynamic> services = [];
+  List<dynamic> transactions = [];
+  bool isLoadingTransactions = true;
+  bool transactionsPermissionDenied = false;
+  String? transactionsError;
   List<dynamic> serviceEntries = [];
   bool isLoadingServiceEntries = true;
   bool serviceEntriesPermissionDenied = false;
   String? serviceEntriesError;
-  List<dynamic> productSales = [];
-  bool isLoadingProductSales = true;
-  bool productSalesPermissionDenied = false;
-  String? productSalesError;
 
   bool isLoading = true;
   String? errorMessage;
@@ -34,8 +35,8 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
   void initState() {
     super.initState();
     fetchServices();
+    fetchTransactions();
     fetchServiceEntries();
-    fetchProductSales();
   }
 
   Future<void> fetchServices() async {
@@ -72,59 +73,6 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
         errorMessage = _formatError(error);
         isLoading = false;
       });
-    }
-  }
-
-  Future<void> fetchProductSales() async {
-    if (!mounted) return;
-
-    try {
-      setState(() {
-        isLoadingProductSales = true;
-        productSalesPermissionDenied = false;
-        productSalesError = null;
-      });
-
-      final token = await TokenService.getToken();
-      final businessId = await TokenService.getBusinessId();
-
-      if (token == null || businessId == null) {
-        throw Exception('Please log in again.');
-      }
-
-      final response = await ApiService.get(
-        '/businesses/$businessId/product-sales',
-        token: token,
-      );
-      final sales = response['sales'];
-      if (sales is! List) {
-        throw Exception('Unable to load product sales.');
-      }
-
-      if (!mounted) return;
-
-      setState(() {
-        productSales = List<dynamic>.from(sales);
-      });
-    } catch (error) {
-      if (!mounted) return;
-
-      final forbidden =
-          error is ApiException &&
-          error.statusCode == 403 &&
-          error.message == 'You do not have permission to perform this action';
-      setState(() {
-        productSalesPermissionDenied = forbidden;
-        productSalesError = forbidden
-            ? 'Product sales are available only to owners and managers.'
-            : _formatError(error);
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          isLoadingProductSales = false;
-        });
-      }
     }
   }
 
@@ -180,7 +128,52 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
     }
   }
 
-  void showAddServiceDialog() {
+  Future<void> fetchTransactions() async {
+    if (!mounted) return;
+
+    try {
+      setState(() {
+        isLoadingTransactions = true;
+        transactionsPermissionDenied = false;
+        transactionsError = null;
+      });
+
+      final token = await TokenService.getToken();
+      final businessId = await TokenService.getBusinessId();
+      if (token == null || businessId == null) {
+        throw Exception('Please log in again.');
+      }
+
+      final response = await ApiService.get(
+        '/businesses/$businessId/transactions',
+        token: token,
+      );
+      final values = response['data'];
+      if (values is! List) {
+        throw Exception('Unable to load service transactions.');
+      }
+      if (!mounted) return;
+      setState(() {
+        transactions = List<dynamic>.from(values);
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final forbidden =
+          error is ApiException &&
+          error.statusCode == 403 &&
+          error.message == 'You do not have permission to perform this action';
+      setState(() {
+        transactionsPermissionDenied = forbidden;
+        transactionsError = forbidden
+            ? 'Transaction history is available only to owners and managers.'
+            : _formatError(error);
+      });
+    } finally {
+      if (mounted) setState(() => isLoadingTransactions = false);
+    }
+  }
+
+  Future<void> showRecordServiceEntryDialog() async {
     final nameController = TextEditingController();
     final feeController = TextEditingController();
     final quantityController = TextEditingController();
@@ -188,10 +181,12 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
     var isSaving = false;
     String? selectedServiceId;
     String? formError;
+    Animation<double>? dialogAnimation;
 
-    showDialog(
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) {
+        dialogAnimation = ModalRoute.of(dialogContext)?.animation;
         return StatefulBuilder(
           builder: (dialogContentContext, setDialogState) {
             Map? findMatchingService(String name) {
@@ -234,25 +229,33 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
               try {
                 final token = await TokenService.getToken();
                 final businessId = await TokenService.getBusinessId();
-
                 if (token == null || businessId == null) {
                   throw Exception('Please log in again.');
                 }
 
-                final body = <String, dynamic>{
-                  'name': name,
-                  'serviceFee': fee,
-                  'quantity': quantity,
-                  'totalPrice': fee * quantity,
-                };
-                if (selectedServiceId != null) {
-                  body['serviceId'] = selectedServiceId;
+                var serviceId = selectedServiceId;
+                if (serviceId == null) {
+                  final serviceResponse = await ApiService.post(
+                    '/businesses/$businessId/services',
+                    {'name': name, 'serviceFee': fee},
+                    token: token,
+                  );
+                  final serviceData = serviceResponse['data'];
+                  serviceId = serviceData is Map
+                      ? serviceData['_id']?.toString()
+                      : null;
+                  if (serviceId == null || serviceId.isEmpty) {
+                    throw Exception('Unable to prepare the Cyber service.');
+                  }
+                  selectedServiceId = serviceId;
+                  setDialogState(() {});
                 }
-                await ApiService.post(
-                  '/businesses/$businessId/service-entries',
-                  body,
-                  token: token,
-                );
+
+                await ApiService.post('/businesses/$businessId/transactions', {
+                  'serviceId': serviceId,
+                  'quantity': quantity,
+                  'externalFee': 0,
+                }, token: token);
 
                 if (!dialogContext.mounted) return;
                 Navigator.pop(dialogContext);
@@ -261,11 +264,11 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      'Service details saved. Total: KSh ${(fee * quantity).toStringAsFixed(2)}.',
+                      'Service recorded. Total: KSh ${(fee * quantity).toStringAsFixed(2)}.',
                     ),
                   ),
                 );
-                await Future.wait([fetchServices(), fetchServiceEntries()]);
+                await Future.wait([fetchServices(), fetchTransactions()]);
               } catch (error) {
                 if (!dialogContext.mounted) return;
                 setDialogState(() {
@@ -383,7 +386,7 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: feeController,
-                        enabled: !isSaving,
+                        enabled: !isSaving && selectedServiceId == null,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
@@ -452,12 +455,12 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
           },
         );
       },
-    ).whenComplete(() {
-      nameController.dispose();
-      feeController.dispose();
-      quantityController.dispose();
-      nameFocusNode.dispose();
-    });
+    );
+    await _waitForDialogDismissal(dialogAnimation);
+    nameController.dispose();
+    feeController.dispose();
+    quantityController.dispose();
+    nameFocusNode.dispose();
   }
 
   String _formatError(Object error) {
@@ -465,37 +468,115 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
     return error.toString().replaceFirst('Exception: ', '');
   }
 
+  Future<void> _waitForDialogDismissal(Animation<double>? animation) async {
+    if (animation == null || animation.status == AnimationStatus.dismissed) {
+      return;
+    }
+
+    final dismissed = Completer<void>();
+    late final AnimationStatusListener listener;
+    listener = (status) {
+      if (status == AnimationStatus.dismissed) {
+        animation.removeStatusListener(listener);
+        dismissed.complete();
+      }
+    };
+    animation.addStatusListener(listener);
+    await dismissed.future;
+  }
+
   Widget _buildServicesSection() {
     final visibleEntries = _dateSelection.filterEntries(serviceEntries);
+    final visibleTransactions = _dateSelection
+        .filterEntries(transactions)
+        .where(
+          (transaction) =>
+              transaction is Map &&
+              (transaction['paymentStatus']?.toString() ?? 'paid') == 'paid',
+        )
+        .toList();
+    final totalIncome =
+        _dateSelection.totalFor(visibleTransactions, 'totalAmount') +
+        _dateSelection.totalFor(visibleEntries, 'totalPrice');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            const Text(
-              'Cyber Services',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(width: 20),
-            Flexible(
+            const Expanded(
               child: Text(
-                '${_dateSelection.totalLabel}: ${isLoadingServiceEntries || serviceEntriesError != null ? '—' : _formatCurrency(_dateSelection.totalFor(serviceEntries, 'totalPrice'))}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: const TextStyle(
-                  color: Color(0xFF1565C0),
-                  fontWeight: FontWeight.bold,
-                ),
+                'Service History',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+            ),
+            Text(
+              '${_dateSelection.totalLabel}: ${isLoadingTransactions || isLoadingServiceEntries || transactionsError != null || serviceEntriesError != null ? '—' : _formatCurrency(totalIncome)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: Color(0xFF1565C0),
+                fontWeight: FontWeight.bold,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (isLoadingServiceEntries)
-          const Center(child: CircularProgressIndicator())
-        else if (serviceEntriesError != null)
+        const SizedBox(height: 16),
+        _buildServiceHistory(visibleTransactions, visibleEntries),
+      ],
+    );
+  }
+
+  Widget _buildServiceHistory(
+    List<dynamic> visibleTransactions,
+    List<dynamic> visibleEntries,
+  ) {
+    final history = <Map<String, dynamic>>[
+      for (final transaction in visibleTransactions.whereType<Map>())
+        {'record': transaction, 'type': 'transaction'},
+      for (final entry in visibleEntries.whereType<Map>())
+        {'record': entry, 'type': 'entry'},
+    ];
+    history.sort((left, right) {
+      final leftRecord = left['record'] as Map;
+      final rightRecord = right['record'] as Map;
+      final leftDate = DateTime.tryParse(
+        leftRecord['createdAt']?.toString() ?? '',
+      );
+      final rightDate = DateTime.tryParse(
+        rightRecord['createdAt']?.toString() ?? '',
+      );
+      if (leftDate == null) return rightDate == null ? 0 : 1;
+      if (rightDate == null) return -1;
+      return rightDate.compareTo(leftDate);
+    });
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (isLoadingTransactions || isLoadingServiceEntries)
+          const Center(child: CircularProgressIndicator()),
+        if (transactionsError != null)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                transactionsError!,
+                style: TextStyle(
+                  color: transactionsPermissionDenied
+                      ? Colors.grey.shade700
+                      : Colors.red,
+                ),
+              ),
+              if (!transactionsPermissionDenied)
+                TextButton(
+                  onPressed: fetchTransactions,
+                  child: const Text('Retry'),
+                ),
+            ],
+          ),
+        if (serviceEntriesError != null)
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -507,20 +588,54 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
                       : Colors.red,
                 ),
               ),
-              if (!serviceEntriesPermissionDenied) ...[
-                const SizedBox(height: 8),
+              if (!serviceEntriesPermissionDenied)
                 TextButton(
                   onPressed: fetchServiceEntries,
                   child: const Text('Retry'),
                 ),
-              ],
             ],
-          )
-        else if (visibleEntries.isEmpty)
-          const Text('No service entries for this period.')
-        else
-          ...visibleEntries.map(_buildServiceEntryCard),
+          ),
+        if (!isLoadingTransactions &&
+            !isLoadingServiceEntries &&
+            transactionsError == null &&
+            serviceEntriesError == null &&
+            history.isEmpty)
+          const Text('No service history for this period.'),
+        for (final item in history)
+          if (item['type'] == 'transaction')
+            _buildTransactionCard(item['record'])
+          else
+            _buildServiceEntryCard(item['record']),
       ],
+    );
+  }
+
+  Widget _buildTransactionCard(dynamic transaction) {
+    if (transaction is! Map) return const SizedBox.shrink();
+    final service = transaction['service'];
+    final serviceName = service is Map
+        ? service['name']?.toString()
+        : transaction['serviceName']?.toString();
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFE3F2FD),
+          child: Icon(Icons.receipt_long, color: Color(0xFF1565C0)),
+        ),
+        title: Text(
+          serviceName ?? 'Cyber service',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        trailing: Text(
+          _formatCurrency(transaction['totalAmount']),
+          style: const TextStyle(
+            color: Color(0xFF1565C0),
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
     );
   }
 
@@ -536,97 +651,7 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         trailing: Text(
-          'Total: ${_formatCurrency(entry['totalPrice'])}',
-          style: const TextStyle(
-            color: Color(0xFF1565C0),
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSalesSection() {
-    final visibleSales = _dateSelection.filterEntries(productSales);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Text(
-              'Product Sales',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(width: 20),
-            Flexible(
-              child: Text(
-                'Total profit: ${isLoadingProductSales || productSalesError != null ? '—' : _formatCurrency(_dateSelection.totalFor(productSales, 'profitAmount'))}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: const TextStyle(
-                  color: Color(0xFF1565C0),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (isLoadingProductSales)
-          const Center(child: CircularProgressIndicator())
-        else if (productSalesError != null)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                productSalesError!,
-                style: TextStyle(
-                  color: productSalesPermissionDenied
-                      ? Colors.grey.shade700
-                      : Colors.red,
-                ),
-              ),
-              if (!productSalesPermissionDenied) ...[
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: fetchProductSales,
-                  child: const Text('Retry'),
-                ),
-              ],
-            ],
-          )
-        else if (visibleSales.isEmpty)
-          const Text('No product sales for this period.')
-        else
-          ...visibleSales.map(_buildProductSaleCard),
-      ],
-    );
-  }
-
-  Widget _buildProductSaleCard(dynamic sale) {
-    if (sale is! Map) return const SizedBox.shrink();
-
-    final item = sale['item'];
-    final productName =
-        sale['productName']?.toString() ??
-        (item is Map ? item['name']?.toString() : null) ??
-        'Unknown product';
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        leading: const CircleAvatar(
-          backgroundColor: Color(0xFFE3F2FD),
-          child: Icon(Icons.receipt_long, color: Color(0xFF1565C0)),
-        ),
-        title: Text(
-          productName,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        trailing: Text(
-          'Profit: ${_formatCurrency(sale['profitAmount'])}',
+          _formatCurrency(entry['totalPrice']),
           style: const TextStyle(
             color: Color(0xFF1565C0),
             fontWeight: FontWeight.bold,
@@ -656,7 +681,7 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
         backgroundColor: const Color(0xFF1565C0),
         foregroundColor: Colors.white,
         title: const Text(
-          'CYBER SERVICES AND SALES',
+          'CYBER SERVICES',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
         ),
       ),
@@ -666,35 +691,11 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
             final isCompact = constraints.maxWidth < 360;
             return Padding(
               padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _buildActionButton(
-                      label: 'Make a Sale',
-                      icon: Icons.point_of_sale,
-                      isCompact: isCompact,
-                      onPressed: () async {
-                        await showDialog<void>(
-                          context: context,
-                          barrierColor: Colors.transparent,
-                          barrierDismissible: false,
-                          builder: (_) =>
-                              const ProductSalesScreen(openSaleOnOpen: true),
-                        );
-                        if (mounted) await fetchProductSales();
-                      },
-                    ),
-                  ),
-                  SizedBox(width: isCompact ? 12 : 20),
-                  Expanded(
-                    child: _buildActionButton(
-                      label: 'Add a Service',
-                      icon: Icons.add,
-                      isCompact: isCompact,
-                      onPressed: showAddServiceDialog,
-                    ),
-                  ),
-                ],
+              child: _buildActionButton(
+                label: 'Add a Service',
+                icon: Icons.add,
+                isCompact: isCompact,
+                onPressed: showRecordServiceEntryDialog,
               ),
             );
           },
@@ -708,29 +709,12 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
               onRefresh: () async {
                 await Future.wait([
                   fetchServices(),
+                  fetchTransactions(),
                   fetchServiceEntries(),
-                  fetchProductSales(),
                 ]);
               },
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final sections = constraints.maxWidth >= 900
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: _buildSalesSection()),
-                            const SizedBox(width: 24),
-                            Expanded(child: _buildServicesSection()),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildSalesSection(),
-                            const SizedBox(height: 24),
-                            _buildServicesSection(),
-                          ],
-                        );
                   final content = Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -743,7 +727,7 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
                         },
                       ),
                       const SizedBox(height: 16),
-                      sections,
+                      _buildServicesSection(),
                     ],
                   );
 
@@ -772,7 +756,7 @@ class _CyberServicesScreenState extends State<CyberServicesScreen> {
     required String label,
     required IconData icon,
     required bool isCompact,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
   }) {
     return SizedBox(
       height: 52,

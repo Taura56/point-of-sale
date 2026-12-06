@@ -24,6 +24,37 @@ class _AccountCreationScreenState extends State<AccountCreationScreen> {
   final _confirmPasswordController = TextEditingController();
 
   late String _businessType;
+  final Set<String> _selectedModules = {};
+
+  static const Map<String, Map<String, String>> _moduleOptions = {
+    'cybercafe': {
+      'name': 'Cyber Café',
+      'description': 'Cyber services and sales',
+    },
+    'phone_repair': {
+      'name': 'Phone Repair',
+      'description': 'Repair jobs and customer devices',
+    },
+    'accessories_shop': {
+      'name': 'Accessories Shop',
+      'description': 'Accessories stock and sales',
+    },
+    'retail_shop': {
+      'name': 'Retail Shop',
+      'description': 'Retail inventory and sales',
+    },
+    'kinyozi': {
+      'name': 'Kinyozi',
+      'description': 'Barbershop services and sales',
+    },
+    'mtush': {
+      'name': 'Mtush',
+      'description': 'Clothing, shoes, stock and customer balances',
+    },
+  };
+  static const Set<String> _comingSoonModules = {'retail_shop', 'kinyozi'};
+
+  bool get _isMixed => _businessType == 'mixed';
 
   @override
   void initState() {
@@ -49,6 +80,7 @@ class _AccountCreationScreenState extends State<AccountCreationScreen> {
         password: _passwordController.text,
         businessName: _businessNameController.text.trim(),
         businessType: _businessType,
+        enabledModules: _isMixed ? _selectedModules.toList() : null,
       );
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('hasCompletedOnboarding', true);
@@ -240,18 +272,75 @@ class _AccountCreationScreenState extends State<AccountCreationScreen> {
                 value: 'accessories_shop',
                 child: Text('Accessories shop'),
               ),
-              DropdownMenuItem(
-                value: 'retail_shop',
-                child: Text('Retail shop'),
-              ),
-              DropdownMenuItem(value: 'kinyozi', child: Text('Kinyozi')),
               DropdownMenuItem(value: 'mtush', child: Text('Mtush')),
               DropdownMenuItem(value: 'mixed', child: Text('Mixed business')),
             ],
             onChanged: (value) {
-              if (value != null) setState(() => _businessType = value);
+              if (value != null) {
+                setState(() {
+                  _businessType = value;
+                  if (!_isMixed) {
+                    _selectedModules.clear();
+                    _selectedModules.add(value);
+                  }
+                });
+              }
             },
           ),
+          if (_isMixed) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'Choose at least two modules',
+              textAlign: TextAlign.left,
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _moduleOptions.entries.map((entry) {
+                final key = entry.key;
+                final info = entry.value;
+                final isSelected = _selectedModules.contains(key);
+                final isComingSoon = _comingSoonModules.contains(key);
+                return FilterChip(
+                  label: Text(
+                    isComingSoon
+                        ? '${info['name']} · Coming Soon'
+                        : info['name']!,
+                  ),
+                  selected: isSelected,
+                  onSelected: _isMixed && !isComingSoon
+                      ? (selected) {
+                          setState(() {
+                            if (selected) {
+                              _selectedModules.add(key);
+                            } else {
+                              _selectedModules.remove(key);
+                            }
+                          });
+                        }
+                      : null,
+                );
+              }).toList(),
+            ),
+            if (_selectedModules.length < 2)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Select at least two implemented modules to continue.',
+                  style: TextStyle(color: Colors.red, fontSize: 12),
+                ),
+              ),
+            if (_selectedModules.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Selected: ${_selectedModules.map((key) => _moduleOptions[key]!['name']).join(', ')}',
+                  style: const TextStyle(color: Colors.blueGrey),
+                ),
+              ),
+          ],
           const SizedBox(height: 16),
           TextFormField(
             controller: _passwordController,
@@ -302,7 +391,9 @@ class _AccountCreationScreenState extends State<AccountCreationScreen> {
           ),
           const SizedBox(height: 24),
           ElevatedButton(
-            onPressed: _isLoading ? null : _register,
+            onPressed: _isLoading || (_isMixed && _selectedModules.length < 2)
+                ? null
+                : _register,
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF1565C0),
               foregroundColor: Colors.white,

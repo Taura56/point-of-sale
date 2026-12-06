@@ -10,6 +10,7 @@ class AuthService {
     required String businessName,
     required String businessType,
     String? phone,
+    List<String>? enabledModules,
   }) async {
     await ApiService.post(ApiConfig.registerEndpoint, {
       'fullName': fullName,
@@ -17,7 +18,8 @@ class AuthService {
       'password': password,
       'businessName': businessName,
       'businessType': businessType,
-      if (phone != null && phone.isNotEmpty) 'phone': phone,
+      ...(phone != null && phone.isNotEmpty ? {'phone': phone} : {}),
+      ...(enabledModules != null ? {'enabledModules': enabledModules} : {}),
     });
   }
 

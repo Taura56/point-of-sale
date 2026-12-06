@@ -1,6 +1,6 @@
 const {
   BUSINESS_MODULES,
-  BUSINESS_MODULE_KEYS,
+  IMPLEMENTED_BUSINESS_MODULE_KEYS,
   getEnabledBusinessModules,
 } = require("../constants/businessModules");
 
@@ -33,7 +33,9 @@ const updateBusinessModules = async (req, res) => {
   if (
     !Array.isArray(enabledModules) ||
     enabledModules.some(
-      (key) => typeof key !== "string" || !BUSINESS_MODULE_KEYS.includes(key)
+      (key) =>
+        typeof key !== "string" ||
+        !IMPLEMENTED_BUSINESS_MODULE_KEYS.includes(key)
     )
   ) {
     return res.status(400).json({
@@ -43,6 +45,13 @@ const updateBusinessModules = async (req, res) => {
   }
 
   const uniqueModules = [...new Set(enabledModules)];
+  if (uniqueModules.length < 2) {
+    return res.status(400).json({
+      success: false,
+      message: "Mixed businesses must have at least two enabled modules.",
+    });
+  }
+
   req.business.enabledModules = uniqueModules;
 
   try {

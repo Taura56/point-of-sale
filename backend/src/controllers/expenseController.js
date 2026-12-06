@@ -1,4 +1,26 @@
 const Expense = require("../models/Expense");
+const { getEnabledBusinessModules } = require("../constants/businessModules");
+
+const resolveExpenseModule = (req, requestedModule) => {
+  const enabledModules = getEnabledBusinessModules(req.business);
+  if (req.business.businessType === "mixed") {
+    if (requestedModule == null || requestedModule === "") {
+      return { module: null };
+    }
+    return enabledModules.includes(requestedModule)
+      ? { module: requestedModule }
+      : { error: "Choose an enabled business module for this expense." };
+  }
+
+  const standaloneModule = enabledModules[0] || null;
+  if (
+    requestedModule !== undefined &&
+    requestedModule !== standaloneModule
+  ) {
+    return { error: "This expense module is not enabled for the business." };
+  }
+  return { module: standaloneModule };
+};
 
 // Record a new business expense
 const createExpense = async (req, res) => {
@@ -10,6 +32,7 @@ const createExpense = async (req, res) => {
       paymentMethod,
       description,
       expenseDate,
+      module,
     } = req.body;
 
     if (!title || amount === undefined) {
@@ -39,8 +62,17 @@ const createExpense = async (req, res) => {
       });
     }
 
+    const moduleSelection = resolveExpenseModule(req, module);
+    if (moduleSelection.error) {
+      return res.status(403).json({
+        success: false,
+        message: moduleSelection.error,
+      });
+    }
+
     const expense = await Expense.create({
       business: req.business._id,
+      module: moduleSelection.module,
       title,
       category,
       amount: expenseAmount,
@@ -68,9 +100,14 @@ const createExpense = async (req, res) => {
 // Retrieve expenses for the current business
 const getExpenses = async (req, res) => {
   try {
-    const expenses = await Expense.find({
-      business: req.business._id,
-    })
+    const filter = { business: req.business._id };
+    if (req.business.businessType === "mixed") {
+      filter.$or = [
+        { module: null },
+        { module: { $in: getEnabledBusinessModules(req.business) } },
+      ];
+    }
+    const expenses = await Expense.find(filter)
       .populate("recordedBy", "fullName")
       .sort({ expenseDate: -1 });
 
@@ -99,6 +136,7 @@ const updateExpense = async (req, res) => {
       paymentMethod,
       description,
       expenseDate,
+      module,
     } = req.body;
 
     const expense = await Expense.findOne({
@@ -107,6 +145,16 @@ const updateExpense = async (req, res) => {
     });
 
     if (!expense) {
+      return res.status(404).json({
+        success: false,
+        message: "Expense not found",
+      });
+    }
+    if (
+      req.business.businessType === "mixed" &&
+      expense.module &&
+      !getEnabledBusinessModules(req.business).includes(expense.module)
+    ) {
       return res.status(404).json({
         success: false,
         message: "Expense not found",
@@ -139,6 +187,17 @@ const updateExpense = async (req, res) => {
     if (category !== undefined) expense.category = category;
     if (paymentMethod !== undefined) expense.paymentMethod = paymentMethod;
     if (description !== undefined) expense.description = description;
+
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "module")) {
+      const moduleSelection = resolveExpenseModule(req, module);
+      if (moduleSelection.error) {
+        return res.status(403).json({
+          success: false,
+          message: moduleSelection.error,
+        });
+      }
+      expense.module = moduleSelection.module;
+    }
 
     if (expenseDate !== undefined) {
       const parsedDate = new Date(expenseDate);

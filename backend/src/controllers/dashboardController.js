@@ -24,6 +24,33 @@ const mtushDashboardDisplayKeys = [
   "mtushWeeklyOperatingProfit",
 ];
 
+const repairDashboardDisplayKeys = [
+  "repairDailyMoney",
+  "repairWeeklyTithe",
+  "repairDailyExpenses",
+  "repairWeeklyGraph",
+];
+
+const mixedDashboardDisplayKeys = [
+  "mixedDailyIncome",
+  "mixedDailyExpenses",
+  "mixedDailyProfit",
+  "mixedDailyTransactions",
+  "mixedBusinessPerformance",
+  "mixedWeeklyGraph",
+];
+
+const legacyMixedDashboardDisplayKeys = {
+  mixedModuleGraph: "mixedBusinessPerformance",
+};
+
+const legacyRepairDashboardDisplayKeys = {
+  dailyTotalMoney: "repairDailyMoney",
+  weeklyTithe: "repairWeeklyTithe",
+  dailyExpenses: "repairDailyExpenses",
+  weeklyOperatingProfit: "repairWeeklyGraph",
+};
+
 const legacyMtushDashboardDisplayKeys = [
   "mtushCostOfGoods",
   "mtushGrossProfit",
@@ -36,6 +63,10 @@ const legacyMtushDashboardDisplayKeys = [
 const getDashboardDisplayKeys = (business) =>
   business.businessType === "mtush"
     ? mtushDashboardDisplayKeys
+    : business.businessType === "phone_repair"
+    ? repairDashboardDisplayKeys
+    : business.businessType === "mixed"
+    ? mixedDashboardDisplayKeys
     : defaultDashboardDisplayKeys;
 
 const getDashboardDisplays = async (req, res) => {
@@ -43,6 +74,8 @@ const getDashboardDisplays = async (req, res) => {
     (entry) => entry.business.toString() === req.business._id.toString()
   );
   const isMtush = req.business.businessType === "mtush";
+  const isPhoneRepair = req.business.businessType === "phone_repair";
+  const isMixed = req.business.businessType === "mixed";
   const allowedDisplays = getDashboardDisplayKeys(req.business);
   const savedDisplays = preference
     ? preference.displays
@@ -55,8 +88,34 @@ const getDashboardDisplays = async (req, res) => {
         "mtushWeeklyTithe",
         "mtushWeeklyOperatingProfit",
       ]
+    : isPhoneRepair
+    ? [
+        "repairDailyMoney",
+        "repairWeeklyTithe",
+        "repairDailyExpenses",
+        "repairWeeklyGraph",
+      ]
+    : isMixed
+    ? mixedDashboardDisplayKeys
     : ["dailyTotalMoney"];
-  const displays = savedDisplays.filter((display) =>
+  const normalizedDisplays = isPhoneRepair
+    ? [
+        ...new Set(
+          savedDisplays.map(
+            (display) => legacyRepairDashboardDisplayKeys[display] || display
+          )
+        ),
+      ]
+    : isMixed
+    ? [
+        ...new Set(
+          savedDisplays.map(
+            (display) => legacyMixedDashboardDisplayKeys[display] || display,
+          ),
+        ),
+      ]
+    : savedDisplays;
+  const displays = normalizedDisplays.filter((display) =>
     allowedDisplays.includes(display)
   );
   if (
@@ -138,6 +197,14 @@ const updateDashboardDisplays = async (req, res) => {
 
 const getDashboardStats = async (req, res) => {
   try {
+    if (req.business.businessType === "mixed") {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Use the combined dashboard summary for Mixed Business accounts.",
+      });
+    }
+
     const businessId = req.business._id;
     let dayStart;
     let dayEnd;

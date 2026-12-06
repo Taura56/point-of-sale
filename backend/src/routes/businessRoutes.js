@@ -19,7 +19,7 @@ const {
   getBusinessModules,
   updateBusinessModules,
 } = require("../controllers/businessModuleController");
-
+const { getEnabledBusinessModules } = require("../constants/businessModules");
 
 const router = express.Router();
 
@@ -32,6 +32,7 @@ router.get("/:businessId/access-check", protect, authorizeBusiness, (req, res) =
       business: req.business.name,
       businessId: req.business._id,
       role: req.membership.role,
+      enabledModules: getEnabledBusinessModules(req.business),
     },
   });
 });

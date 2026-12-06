@@ -13,21 +13,48 @@ class _BusinessTypeScreenState extends State<BusinessTypeScreen> {
   String? _selectedType;
 
   final List<Map<String, dynamic>> _businessTypes = [
-    {'type': 'cybercafe', 'name': 'Cyber Cafe', 'icon': Icons.computer},
+    {
+      'type': 'cybercafe',
+      'name': 'Cyber Cafe',
+      'icon': Icons.computer,
+      'available': true,
+    },
     {
       'type': 'phone_repair',
       'name': 'Phone Repair',
       'icon': Icons.phone_android,
+      'available': true,
     },
     {
       'type': 'accessories_shop',
       'name': 'Accessories Shop',
       'icon': Icons.headphones,
+      'available': true,
     },
-    {'type': 'retail_shop', 'name': 'Retail Shop', 'icon': Icons.store},
-    {'type': 'kinyozi', 'name': 'Kinyozi', 'icon': Icons.content_cut},
-    {'type': 'mtush', 'name': 'Mtush', 'icon': Icons.checkroom},
-    {'type': 'mixed', 'name': 'Mixed Business', 'icon': Icons.business},
+    {
+      'type': 'retail_shop',
+      'name': 'Retail Shop · Coming Soon',
+      'icon': Icons.store,
+      'available': false,
+    },
+    {
+      'type': 'kinyozi',
+      'name': 'Kinyozi · Coming Soon',
+      'icon': Icons.content_cut,
+      'available': false,
+    },
+    {
+      'type': 'mtush',
+      'name': 'Mtush',
+      'icon': Icons.checkroom,
+      'available': true,
+    },
+    {
+      'type': 'mixed',
+      'name': 'Mixed Business',
+      'icon': Icons.business,
+      'available': true,
+    },
   ];
 
   void _continue() {
@@ -88,28 +115,18 @@ class _BusinessTypeScreenState extends State<BusinessTypeScreen> {
                     itemBuilder: (context, index) {
                       final business = _businessTypes[index];
                       final type = business['type'] as String;
-
-                      final isAvailable = type == 'mtush' || type == 'mixed';
+                      final isAvailable = business['available'] as bool;
                       final selected = _selectedType == type;
 
                       return InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () {
-                          if (!isAvailable) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  '${business['name']} is coming soon!',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-
-                          setState(() {
-                            _selectedType = type;
-                          });
-                        },
+                        onTap: isAvailable
+                            ? () {
+                                setState(() {
+                                  _selectedType = type;
+                                });
+                              }
+                            : null,
                         child: Container(
                           decoration: BoxDecoration(
                             color: selected
@@ -129,7 +146,7 @@ class _BusinessTypeScreenState extends State<BusinessTypeScreen> {
                               Icon(
                                 business['icon'],
                                 size: 30,
-                                color: isAvailable ? primaryBlue : Colors.grey,
+                                color: selected ? primaryBlue : Colors.grey,
                               ),
                               const SizedBox(height: 10),
                               Text(
@@ -137,26 +154,25 @@ class _BusinessTypeScreenState extends State<BusinessTypeScreen> {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w600,
-                                  color: isAvailable
+                                  color: selected
                                       ? Colors.black87
                                       : Colors.grey,
                                 ),
                               ),
                               const SizedBox(height: 5),
+                              if (!isAvailable)
+                                const Text(
+                                  'Not available yet',
+                                  style: TextStyle(
+                                    color: Colors.blueGrey,
+                                    fontSize: 11,
+                                  ),
+                                ),
                               if (selected)
                                 const Icon(
                                   Icons.check_circle,
                                   color: primaryBlue,
                                   size: 18,
-                                )
-                              else if (!isAvailable)
-                                const Text(
-                                  'Coming Soon',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.orange,
-                                    fontWeight: FontWeight.w600,
-                                  ),
                                 ),
                             ],
                           ),

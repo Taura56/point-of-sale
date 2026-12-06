@@ -11,12 +11,14 @@ const { protect } = require("../middleware/authMiddleware");
 const { authorizeBusiness } = require("../middleware/businessMiddleware");
 const { authorizeRoles } = require("../middleware/roleMiddleware");
 const { requireMtushBusiness } = require("../middleware/mtushMiddleware");
+const { authorizeModule } = require("../middleware/moduleMiddleware");
 
 const router = express.Router();
 const base = [
   protect,
   authorizeBusiness,
   requireMtushBusiness,
+  authorizeModule("mtush"),
 ];
 
 router.get(

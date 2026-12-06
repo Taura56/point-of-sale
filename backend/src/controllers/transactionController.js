@@ -1,9 +1,11 @@
+const mongoose = require("mongoose");
 const Transaction = require("../models/Transaction");
 const Service = require("../models/Service");
 
 // Record a new customer transaction
 const createTransaction = async (req, res) => {
   try {
+    const body = req.body || {};
     const {
       serviceId,
       customerName,
@@ -13,13 +15,19 @@ const createTransaction = async (req, res) => {
       paymentMethod,
       paymentStatus,
       notes,
-    } = req.body;
+    } = body;
 
     // Validate required fields
     if (!serviceId) {
       return res.status(400).json({
         success: false,
         message: "Service ID is required",
+      });
+    }
+    if (!mongoose.Types.ObjectId.isValid(serviceId)) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid service ID is required",
       });
     }
 
@@ -37,6 +45,31 @@ const createTransaction = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "External fee must be a valid non-negative number",
+      });
+    }
+
+    const selectedPaymentMethod = paymentMethod ?? "cash";
+    const selectedPaymentStatus = paymentStatus ?? "paid";
+    if (!Transaction.schema.path("paymentMethod").enumValues.includes(selectedPaymentMethod)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment method",
+      });
+    }
+    if (!Transaction.schema.path("paymentStatus").enumValues.includes(selectedPaymentStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment status",
+      });
+    }
+    if (
+      [customerName, customerPhone, notes].some(
+        (value) => value !== undefined && value !== null && typeof value !== "string",
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer information and notes must be text",
       });
     }
 
@@ -69,8 +102,8 @@ const createTransaction = async (req, res) => {
       externalFee: outsideFee,
       totalAmount,
       recordedBy: req.user._id,
-      paymentMethod,
-      paymentStatus,
+      paymentMethod: selectedPaymentMethod,
+      paymentStatus: selectedPaymentStatus,
       notes,
     });
 

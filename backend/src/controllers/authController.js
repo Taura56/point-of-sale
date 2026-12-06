@@ -1,7 +1,9 @@
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const Business = require("../models/Business");
-const { BUSINESS_MODULE_KEYS } = require("../constants/businessModules");
+const {
+  IMPLEMENTED_BUSINESS_MODULE_KEYS,
+} = require("../constants/businessModules");
 const jwt = require("jsonwebtoken");
 
 // Register a new user and business
@@ -25,7 +27,8 @@ const register = async (req, res) => {
   }
 
   if (
-    !["cybercafe", "phone_repair", "accessories_shop", "retail_shop", "kinyozi", "mtush", "mixed"].includes(businessType)
+    businessType !== "mixed" &&
+    !IMPLEMENTED_BUSINESS_MODULE_KEYS.includes(businessType)
   ) {
     return res.status(400).json({
       success: false,
@@ -38,12 +41,24 @@ const register = async (req, res) => {
     (!Array.isArray(requestedModules) ||
       requestedModules.some(
         (module) =>
-          typeof module !== "string" || !BUSINESS_MODULE_KEYS.includes(module)
+          typeof module !== "string" ||
+          !IMPLEMENTED_BUSINESS_MODULE_KEYS.includes(module)
       ))
   ) {
     return res.status(400).json({
       success: false,
       message: "Please choose valid business modules.",
+    });
+  }
+
+  if (
+    businessType === "mixed" &&
+    (!Array.isArray(requestedModules) ||
+      new Set(requestedModules).size < 2)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Mixed businesses must select at least two implemented modules.",
     });
   }
 
@@ -109,6 +124,7 @@ const register = async (req, res) => {
           id: createdBusiness._id,
           name: createdBusiness.name,
           businessType: createdBusiness.businessType,
+          enabledModules: createdBusiness.enabledModules,
         },
       },
     });

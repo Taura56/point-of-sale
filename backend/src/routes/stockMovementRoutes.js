@@ -13,6 +13,9 @@ const {
 const {
   authorizeRoles,
 } = require("../middleware/roleMiddleware");
+const { authorizeModule } = require("../middleware/moduleMiddleware");
+
+const inventoryModules = ["accessories_shop", "retail_shop", "mtush"];
 
 const router = express.Router();
 
@@ -21,6 +24,7 @@ router.post(
   "/:businessId/stock-movements",
   protect,
   authorizeBusiness,
+  authorizeModule(inventoryModules),
   authorizeRoles("owner", "manager", "employee"),
   recordStockMovement
 );
@@ -29,6 +33,7 @@ router.get(
   "/:businessId/stock-movements",
   protect,
   authorizeBusiness,
+  authorizeModule(inventoryModules),
   authorizeRoles("owner", "manager"),
   getStockMovements
 );

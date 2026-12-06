@@ -8,6 +8,7 @@ const {
 const { protect } = require("../middleware/authMiddleware");
 const { authorizeBusiness } = require("../middleware/businessMiddleware");
 const { authorizeRoles } = require("../middleware/roleMiddleware");
+const { authorizeModule } = require("../middleware/moduleMiddleware");
 
 const router = express.Router();
 
@@ -16,6 +17,7 @@ router.post(
   "/:businessId/transactions",
   protect,
   authorizeBusiness,
+  authorizeModule("cybercafe"),
   authorizeRoles("owner", "manager", "employee"),
   createTransaction
 );
@@ -25,6 +27,7 @@ router.get(
   "/:businessId/transactions",
   protect,
   authorizeBusiness,
+  authorizeModule("cybercafe"),
   authorizeRoles("owner", "manager"),
   getTransactions
 );

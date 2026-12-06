@@ -11,24 +11,31 @@ import 'login_screen.dart';
 import '../services/auth_service.dart';
 import 'cyber_services_screen.dart';
 import 'expenses_screen.dart';
-import 'repair_jobs_screen.dart';
 import 'inventory_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
 import 'mtush_management_screen.dart';
 import 'product_sales_screen.dart';
 import 'module_screen.dart';
+import '../cyber/screens/cyber_dashboard_screen.dart';
+import '../repair/navigation/phone_repair_navigation.dart';
+import '../repair/screens/repair_dashboard_screen.dart';
+import '../repair/screens/repair_jobs_screen.dart';
 
 class _DashboardMetric {
   const _DashboardMetric({
     required this.key,
     required this.label,
     required this.icon,
+    this.isGraph = false,
+    this.isCurrency = true,
   });
 
   final String key;
   final String label;
   final IconData icon;
+  final bool isGraph;
+  final bool isCurrency;
 }
 
 class DashboardScreen extends StatefulWidget {
@@ -66,6 +73,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
       icon: Icons.money_off,
     ),
   ];
+  static const List<_DashboardMetric> _mixedDisplayOptions = [
+    _DashboardMetric(
+      key: 'mixedDailyIncome',
+      label: "Today's Total Income",
+      icon: Icons.payments_outlined,
+    ),
+    _DashboardMetric(
+      key: 'mixedDailyExpenses',
+      label: "Today's Expenses",
+      icon: Icons.money_off_outlined,
+    ),
+    _DashboardMetric(
+      key: 'mixedDailyProfit',
+      label: "Today's Net Profit",
+      icon: Icons.trending_up,
+    ),
+    _DashboardMetric(
+      key: 'mixedDailyTransactions',
+      label: "Today's Transactions",
+      icon: Icons.receipt_long_outlined,
+      isCurrency: false,
+    ),
+    _DashboardMetric(
+      key: 'mixedBusinessPerformance',
+      label: 'Individual Business Performance',
+      icon: Icons.business_outlined,
+    ),
+    _DashboardMetric(
+      key: 'mixedWeeklyGraph',
+      label: 'Weekly Net Profit',
+      icon: Icons.bar_chart,
+      isGraph: true,
+    ),
+  ];
 
   Map<String, dynamic>? dashboardData;
   Map<String, dynamic>? businessInfo;
@@ -77,6 +118,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool dashboardStatsForbidden = false;
   bool _isPwaInstalled = false;
   String? errorMessage;
+  bool isMixedBusiness = false;
+  Map<String, dynamic>? combinedSummary;
+  List<Map<String, dynamic>> businessSummaries = [];
+  List<Map<String, dynamic>> weeklyBusinessSummaries = [];
   final _pwaInstallService = PwaInstallService();
 
   @override
@@ -191,15 +236,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
         businessName = name.trim();
         businessInfo = Map<String, dynamic>.from(businessData);
         enabledModules = List<String>.from(
-          (businessData['enabledModules'] as List?)?.map((value) => value.toString()) ?? const [],
+          (businessData['enabledModules'] as List?)?.map(
+                (value) => value.toString(),
+              ) ??
+              const [],
         );
+        isMixedBusiness = businessData['businessType'] == 'mixed';
       });
 
-      if (businessData['businessType'] == 'mtush') {
+      if ([
+        'mtush',
+        'phone_repair',
+        'cybercafe',
+      ].contains(businessData['businessType'])) {
         if (!mounted) return;
         setState(() {
           dashboardData = null;
           selectedDisplays = [];
+          isLoading = false;
+        });
+        return;
+      }
+
+      if (isMixedBusiness) {
+        await _loadMixedBusinessSummary(token, businessId);
+        if (!mounted) return;
+        setState(() {
           isLoading = false;
         });
         return;
@@ -265,7 +327,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         businessName = name.trim();
         businessInfo = Map<String, dynamic>.from(businessData);
         enabledModules = List<String>.from(
-          (businessData['enabledModules'] as List?)?.map((value) => value.toString()) ?? const [],
+          (businessData['enabledModules'] as List?)?.map(
+                (value) => value.toString(),
+              ) ??
+              const [],
         );
         dashboardData = Map<String, dynamic>.from(dashboard);
         selectedDisplays = List<String>.from(displays);
@@ -284,6 +349,101 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ? 'Dashboard statistics are available only to owners and managers.'
             : _formatError(error);
         isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMixedBusinessSummary(
+    String token,
+    String businessId,
+  ) async {
+    try {
+      final now = DateTime.now();
+      final dayStart = DateTime(now.year, now.month, now.day).toUtc();
+      final dayEnd = DateTime(now.year, now.month, now.day + 1).toUtc();
+      final weekStart = DateTime(
+        now.year,
+        now.month,
+        now.day - now.weekday % 7,
+      );
+      final weekBoundaries = List.generate(
+        8,
+        (index) => DateTime(
+          weekStart.year,
+          weekStart.month,
+          weekStart.day + index,
+        ).toUtc().toIso8601String(),
+      );
+      final responses = await Future.wait([
+        ApiService.get(
+          '/businesses/$businessId/dashboard/summary'
+          '?startDate=${Uri.encodeQueryComponent(dayStart.toIso8601String())}'
+          '&endDate=${Uri.encodeQueryComponent(dayEnd.toIso8601String())}',
+          token: token,
+        ),
+        ApiService.get(
+          '/businesses/$businessId/dashboard/summary'
+          '?startDate=${Uri.encodeQueryComponent(weekBoundaries.first)}'
+          '&endDate=${Uri.encodeQueryComponent(weekBoundaries.last)}'
+          '&includeDaily=true'
+          '&weekBoundaries=${Uri.encodeQueryComponent(jsonEncode(weekBoundaries))}',
+          token: token,
+        ),
+        ApiService.get(
+          '/businesses/$businessId/dashboard/displays',
+          token: token,
+        ),
+      ]);
+      final response = responses[0];
+      final data = response is Map ? response['data'] : null;
+      final weeklyResponse = responses[1];
+      final weeklyData = weeklyResponse is Map ? weeklyResponse['data'] : null;
+      final weeklyDays = weeklyData is Map ? weeklyData['daily'] : null;
+      final displayResponse = responses[2];
+      final displayData = displayResponse is Map
+          ? displayResponse['data']
+          : null;
+      final displays = displayData is Map ? displayData['displays'] : null;
+      if (data is! Map ||
+          data['combined'] is! Map ||
+          data['businesses'] is! List ||
+          weeklyDays is! List ||
+          weeklyDays.length != 7 ||
+          weeklyDays.any((day) => day is! Map || day['profit'] is! num) ||
+          displays is! List ||
+          displays.any(
+            (display) =>
+                display is! String ||
+                !_mixedDisplayOptions.any((option) => option.key == display),
+          )) {
+        throw Exception('Unable to load Mixed Business summary.');
+      }
+      final combined = data['combined'];
+      final businesses = data['businesses'];
+      if (!mounted) return;
+      setState(() {
+        selectedDisplays = List<String>.from(displays);
+        combinedSummary = combined is Map
+            ? Map<String, dynamic>.from(combined)
+            : null;
+        businessSummaries = businesses is List
+            ? businesses
+                  .whereType<Map>()
+                  .map((b) => Map<String, dynamic>.from(b))
+                  .toList()
+            : [];
+        weeklyBusinessSummaries = weeklyDays
+            .whereType<Map>()
+            .map((day) => Map<String, dynamic>.from(day))
+            .toList();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        errorMessage = _formatError(error);
+        combinedSummary = null;
+        businessSummaries = [];
+        weeklyBusinessSummaries = [];
       });
     }
   }
@@ -362,8 +522,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ),
             )
+          : businessInfo?['businessType'] == 'phone_repair'
+          ? RepairDashboardScreen(
+              businessInfo: businessInfo ?? const <String, dynamic>{},
+            )
           : businessInfo?['businessType'] == 'mtush'
           ? const MtushManagementScreen(showAppBar: false)
+          : businessInfo?['businessType'] == 'cybercafe'
+          ? CyberDashboardScreen(
+              businessInfo: businessInfo ?? const <String, dynamic>{},
+            )
+          : isMixedBusiness
+          ? _buildMixedBusinessDashboard()
           : LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth >= 900;
@@ -407,6 +577,291 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 );
               },
             ),
+    );
+  }
+
+  Widget _buildMixedBusinessDashboard() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 900;
+        final columns = isWide
+            ? 4
+            : constraints.maxWidth >= 600
+            ? 3
+            : 2;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildBusinessInfoCard(),
+              const SizedBox(height: 28),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Dashboard Displays',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF17324D),
+                      ),
+                    ),
+                  ),
+                  _buildAddDisplayButton(),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Choose which combined business metrics and module performance '
+                'to show on your dashboard.',
+                style: TextStyle(color: Colors.blueGrey.shade700, fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              selectedDisplays.isEmpty
+                  ? _buildEmptyDisplayState()
+                  : _buildMixedSelectedDisplays(
+                      columns: columns,
+                      isWide: isWide,
+                    ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMixedSelectedDisplays({
+    required int columns,
+    required bool isWide,
+  }) {
+    final selectedMetrics = _mixedDisplayOptions
+        .where((display) => selectedDisplays.contains(display.key))
+        .toList();
+    final regularMetrics = selectedMetrics
+        .where(
+          (display) =>
+              !display.isGraph && display.key != 'mixedBusinessPerformance',
+        )
+        .toList();
+    final graph = selectedMetrics
+        .where((display) => display.isGraph)
+        .firstOrNull;
+    final businessPerformance = selectedMetrics
+        .where((display) => display.key == 'mixedBusinessPerformance')
+        .firstOrNull;
+    final children = <Widget>[];
+
+    if (regularMetrics.isNotEmpty) {
+      children.add(
+        GridView.count(
+          crossAxisCount: columns,
+          crossAxisSpacing: 16,
+          mainAxisSpacing: 16,
+          childAspectRatio: isWide
+              ? 1.5
+              : columns == 2
+              ? 0.95
+              : 1.25,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: regularMetrics.map(_buildMixedMetricCard).toList(),
+        ),
+      );
+    }
+
+    if (businessPerformance != null) {
+      if (children.isNotEmpty) children.add(const SizedBox(height: 16));
+      children.add(
+        SizedBox(
+          width: double.infinity,
+          child: _buildMixedBusinessPerformanceCard(businessPerformance),
+        ),
+      );
+    }
+
+    if (graph != null) {
+      if (children.isNotEmpty) children.add(const SizedBox(height: 16));
+      children.add(
+        SizedBox(
+          width: double.infinity,
+          child: _buildMixedWeeklyGraphCard(graph),
+        ),
+      );
+    }
+
+    return Column(children: children);
+  }
+
+  Widget _buildMixedMetricCard(_DashboardMetric metric) {
+    final combined = combinedSummary ?? const <String, dynamic>{};
+    final value = switch (metric.key) {
+      'mixedDailyIncome' => combined['income'] ?? combined['sales'],
+      'mixedDailyExpenses' => combined['expenses'],
+      'mixedDailyProfit' => combined['profit'],
+      'mixedDailyTransactions' => combined['transactionCount'],
+      _ => null,
+    };
+    final displayValue = metric.isCurrency
+        ? _formatCurrency(value)
+        : (value is num ? value.toInt().toString() : '0');
+    return _buildCard(
+      metric.label,
+      displayValue,
+      metric.icon,
+      onRemove: isSavingDisplays
+          ? null
+          : () => _saveDisplays(
+              selectedDisplays.where((key) => key != metric.key).toList(),
+            ),
+    );
+  }
+
+  Widget _buildMixedBusinessPerformanceCard(_DashboardMetric metric) {
+    final modules = businessSummaries;
+    return _buildCard(
+      metric.label,
+      'Performance for each enabled business',
+      metric.icon,
+      onRemove: isSavingDisplays
+          ? null
+          : () => _saveDisplays(
+              selectedDisplays.where((key) => key != metric.key).toList(),
+            ),
+      additionalContent: modules.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Text('No module performance data for today.'),
+            )
+          : Column(
+              children: modules.map((module) {
+                final profit = _displayAmount(module['profit']);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              module['name']?.toString() ?? 'Business module',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Income ${_formatCurrency(module['income'])} · '
+                              'Expenses ${_formatCurrency(module['expenses'])}',
+                              style: TextStyle(
+                                color: Colors.blueGrey.shade700,
+                                fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              '${module['transactionCount'] ?? 0} transactions',
+                              style: TextStyle(
+                                color: Colors.blueGrey.shade700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        _formatCurrency(profit),
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          color: profit >= 0
+                              ? const Color(0xFF2E7D32)
+                              : Colors.red,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+    );
+  }
+
+  Widget _buildMixedWeeklyGraphCard(_DashboardMetric metric) {
+    final amounts = weeklyBusinessSummaries
+        .map((day) => _displayAmount(day['profit']))
+        .toList();
+    final maxMagnitude = amounts.fold<double>(
+      0,
+      (largest, amount) => amount.abs() > largest ? amount.abs() : largest,
+    );
+    final weeklyProfit = weeklyBusinessSummaries.fold<double>(
+      0,
+      (total, day) => total + _displayAmount(day['profit']),
+    );
+    const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    return _buildCard(
+      metric.label,
+      'Week total: ${_formatCurrency(weeklyProfit)}',
+      metric.icon,
+      onRemove: isSavingDisplays
+          ? null
+          : () => _saveDisplays(
+              selectedDisplays.where((key) => key != metric.key).toList(),
+            ),
+      additionalContent: SizedBox(
+        height: 150,
+        child: amounts.length != 7
+            ? const Center(child: Text('No weekly performance data.'))
+            : Row(
+                children: [
+                  SizedBox(
+                    width: 62,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _buildAxisLabel(_formatCompactCurrency(maxMagnitude)),
+                        _buildAxisLabel(
+                          _formatCompactCurrency(maxMagnitude / 2),
+                        ),
+                        _buildAxisLabel(_formatCurrency(0)),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: CustomPaint(
+                            painter: _WeeklyMoneyChartPainter(
+                              amounts: amounts,
+                              maxMagnitude: maxMagnitude,
+                            ),
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
+                          children: dayLabels
+                              .map(
+                                (day) => Expanded(
+                                  child: Text(
+                                    day,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 10),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 
@@ -466,11 +921,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildAddDisplayButton() {
-    final availableDisplays = _displayOptions
+    final displayOptions = isMixedBusiness
+        ? _mixedDisplayOptions
+        : _displayOptions;
+    final availableDisplays = displayOptions
         .where((display) => !selectedDisplays.contains(display.key))
         .toList();
 
-    if (_displayOptions.isEmpty) {
+    if (displayOptions.isEmpty) {
       return OutlinedButton.icon(
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -597,8 +1055,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildWeeklyOperatingProfitCard(_DashboardMetric metric) {
-    final amounts = List<num>.from(dashboardData!['weeklyMoneyByDay'] as List);
-    final weekTotal = dashboardData!['weeklyTotalMoney'];
+    final weeklyMoneyByDay = dashboardData?['weeklyMoneyByDay'];
+    final amounts = weeklyMoneyByDay is List
+        ? List<num>.from(weeklyMoneyByDay.whereType<num>())
+        : <num>[];
+    final weekTotal = dashboardData?['weeklyTotalMoney'] ?? 0;
     const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     final maxMagnitude = amounts.fold<double>(
       0,
@@ -617,52 +1078,56 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
       additionalContent: SizedBox(
         height: 150,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 62,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: amounts.isEmpty
+            ? const Center(child: Text('No weekly operating profit data.'))
+            : Row(
                 children: [
-                  _buildAxisLabel(_formatCompactCurrency(maxMagnitude)),
-                  _buildAxisLabel(_formatCompactCurrency(maxMagnitude / 2)),
-                  _buildAxisLabel(_formatCurrency(0)),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Column(
-                children: [
-                  Expanded(
-                    child: CustomPaint(
-                      painter: _WeeklyMoneyChartPainter(
-                        amounts: amounts
-                            .map((amount) => amount.toDouble())
-                            .toList(),
-                        maxMagnitude: maxMagnitude,
-                      ),
-                      child: const SizedBox.expand(),
+                  SizedBox(
+                    width: 62,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _buildAxisLabel(_formatCompactCurrency(maxMagnitude)),
+                        _buildAxisLabel(
+                          _formatCompactCurrency(maxMagnitude / 2),
+                        ),
+                        _buildAxisLabel(_formatCurrency(0)),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 5),
-                  Row(
-                    children: dayLabels
-                        .map(
-                          (day) => Expanded(
-                            child: Text(
-                              day,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 10),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: CustomPaint(
+                            painter: _WeeklyMoneyChartPainter(
+                              amounts: amounts
+                                  .map((amount) => amount.toDouble())
+                                  .toList(),
+                              maxMagnitude: maxMagnitude,
                             ),
+                            child: const SizedBox.expand(),
                           ),
-                        )
-                        .toList(),
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
+                          children: dayLabels
+                              .map(
+                                (day) => Expanded(
+                                  child: Text(
+                                    day,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 10),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -685,6 +1150,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ? amount.toStringAsFixed(0)
         : amount.toStringAsFixed(2);
     return 'KSh $formattedAmount';
+  }
+
+  double _displayAmount(dynamic value) {
+    final amount = value is num
+        ? value.toDouble()
+        : double.tryParse(value?.toString() ?? '');
+    return amount != null && amount.isFinite ? amount : 0;
   }
 
   String _formatCompactCurrency(num value) {
@@ -720,11 +1192,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final savedDisplays = responseData is Map
           ? responseData['displays']
           : null;
+      final displayOptions = isMixedBusiness
+          ? _mixedDisplayOptions
+          : _displayOptions;
       if (savedDisplays is! List ||
           savedDisplays.any(
             (display) =>
                 display is! String ||
-                !_displayOptions.any((option) => option.key == display),
+                !displayOptions.any((option) => option.key == display),
           )) {
         throw Exception('Unable to save dashboard displays.');
       }
@@ -890,23 +1365,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           DrawerHeader(
             decoration: const BoxDecoration(color: Color(0xFF1565C0)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Image.asset(
-                  'assets/app_logo.png',
-                  width: 48,
-                  height: 48,
-                  fit: BoxFit.contain,
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Business Manager',
-                  style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold),
-                ),
-                const Text('Business Management System', style: TextStyle(color: Colors.white70)),
-              ],
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.bottomLeft,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Image.asset(
+                    'assets/app_logo.png',
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.contain,
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Business Manager',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Text(
+                    'Business Management System',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                ],
+              ),
             ),
           ),
           ListTile(
@@ -918,15 +1404,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (_hasModule('cybercafe'))
             ListTile(
               leading: const Icon(Icons.computer),
-              title: const Text('Cyber Services & Sales'),
+              title: const Text('Cyber Services'),
               onTap: () => _openScreen(const CyberServicesScreen()),
             ),
-          if (_hasModule('phone_repair'))
+          if (_hasModule('phone_repair') && isMixedBusiness)
             ListTile(
               leading: const Icon(Icons.build),
               title: const Text('Repair Jobs'),
               onTap: () => _openScreen(const RepairJobsScreen()),
             ),
+          if (businessInfo?['businessType'] == 'phone_repair')
+            ...phoneRepairDrawerItems(onOpen: _openScreen),
           if (_hasModule('accessories_shop'))
             ListTile(
               leading: const Icon(Icons.headphones),
@@ -943,14 +1431,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ListTile(
               leading: const Icon(Icons.content_cut),
               title: const Text('Kinyozi'),
-              onTap: () => _openScreen(const ModuleScreen(title: 'Kinyozi', icon: Icons.content_cut)),
+              onTap: () => _openScreen(
+                const ModuleScreen(title: 'Kinyozi', icon: Icons.content_cut),
+              ),
             ),
           if (_hasModule('mtush')) ...[
-            ListTile(
-              leading: const Icon(Icons.checkroom),
-              title: const Text('Mtush Management'),
-              onTap: () => _openScreen(const MtushManagementScreen()),
-            ),
+            if (isMixedBusiness)
+              ListTile(
+                leading: const Icon(Icons.point_of_sale),
+                title: const Text('Mtush'),
+                onTap: () =>
+                    _openScreen(const MtushManagementScreen(showAppBar: true)),
+              ),
             ListTile(
               leading: const Icon(Icons.point_of_sale),
               title: const Text('Mtush Product Sales'),
@@ -964,7 +1456,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ListTile(
               leading: const Icon(Icons.payments_outlined),
               title: const Text('Lipa Mdogo Mdogo'),
-              onTap: () => _openScreen(const MtushManagementScreen(initialTab: 1)),
+              onTap: () =>
+                  _openScreen(const MtushManagementScreen(initialTab: 1)),
             ),
           ],
           if (_hasModule('accessories_shop') || _hasModule('retail_shop'))
@@ -973,16 +1466,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
               title: const Text('Inventory'),
               onTap: () => _openScreen(const InventoryScreen()),
             ),
-          if (businessInfo?['businessType'] != 'mixed' || enabledModules.isNotEmpty) ...[
+          if ((businessInfo?['businessType'] != 'mixed' ||
+                  enabledModules.isNotEmpty) &&
+              businessInfo?['businessType'] != 'phone_repair') ...[
             ListTile(
               leading: const Icon(Icons.money_off),
               title: const Text('Expenses'),
-              onTap: () => _openScreen(const ExpensesScreen()),
+              onTap: () => _openScreen(
+                businessInfo?['businessType'] == 'mtush'
+                    ? const ExpensesScreen(isMtush: true)
+                    : businessInfo?['businessType'] == 'cybercafe'
+                    ? const ExpensesScreen(isCyber: true)
+                    : ExpensesScreen(
+                        isMixed: isMixedBusiness,
+                        enabledModules: enabledModules,
+                      ),
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.bar_chart),
               title: const Text('Reports'),
-              onTap: () => _openScreen(const ReportsScreen()),
+              onTap: () => _openScreen(
+                businessInfo?['businessType'] == 'mtush'
+                    ? const ReportsScreen(isMtush: true)
+                    : businessInfo?['businessType'] == 'cybercafe'
+                    ? const ReportsScreen(isCyber: true)
+                    : isMixedBusiness
+                    ? ReportsScreen(isMixed: true)
+                    : const ReportsScreen(),
+              ),
             ),
           ],
           ListTile(

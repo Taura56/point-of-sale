@@ -118,7 +118,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ? modulesData['enabledModules']
             : null;
         if (configuredModules is List) {
-          loadedModules = configuredModules.map((value) => value.toString()).toList();
+          loadedModules = configuredModules
+              .map((value) => value.toString())
+              .toList();
         }
       }
       var loadedMembers = <dynamic>[];
@@ -301,6 +303,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _saveBusinessModules() async {
     if (!_isOwner) return;
+    if (_enabledModules.toSet().length < 2) {
+      _showMessage('Select at least two implemented modules.');
+      return;
+    }
     setState(() => isSavingModules = true);
     try {
       final token = await TokenService.getToken();
@@ -311,7 +317,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await ApiService.patch('/businesses/$businessId/modules', {
         'enabledModules': _enabledModules,
       }, token: token);
-      _showMessage('Business modules updated. Your existing records are preserved.');
+      _showMessage(
+        'Business modules updated. Your existing records are preserved.',
+      );
     } catch (error) {
       _showMessage(_formatError(error));
       await loadSettings();
@@ -322,13 +330,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildBusinessModulesSection() {
     if (_businessType != 'mixed') return const SizedBox.shrink();
-    const modules = <Map<String, String>>[
-      {'key': 'cybercafe', 'name': 'Cyber Café', 'description': 'Cyber services and sales'},
-      {'key': 'phone_repair', 'name': 'Phone Repair', 'description': 'Repair jobs and customer devices'},
-      {'key': 'accessories_shop', 'name': 'Accessories Shop', 'description': 'Accessories stock and sales'},
-      {'key': 'retail_shop', 'name': 'Retail Shop', 'description': 'Retail inventory and sales'},
-      {'key': 'kinyozi', 'name': 'Kinyozi', 'description': 'Barbershop services and sales'},
-      {'key': 'mtush', 'name': 'Mtush', 'description': 'Clothing, shoes, stock and customer balances'},
+    const modules = <Map<String, Object>>[
+      {
+        'key': 'cybercafe',
+        'name': 'Cyber Café',
+        'description': 'Cyber services and sales',
+        'implemented': true,
+      },
+      {
+        'key': 'phone_repair',
+        'name': 'Phone Repair',
+        'description': 'Repair jobs and customer devices',
+        'implemented': true,
+      },
+      {
+        'key': 'accessories_shop',
+        'name': 'Accessories Shop',
+        'description': 'Accessories stock and sales',
+        'implemented': true,
+      },
+      {
+        'key': 'retail_shop',
+        'name': 'Retail Shop',
+        'description': 'Retail inventory and sales',
+        'implemented': false,
+      },
+      {
+        'key': 'kinyozi',
+        'name': 'Kinyozi',
+        'description': 'Barbershop services and sales',
+        'implemented': false,
+      },
+      {
+        'key': 'mtush',
+        'name': 'Mtush',
+        'description': 'Clothing, shoes, stock and customer balances',
+        'implemented': true,
+      },
     ];
     return _sectionCard(
       title: 'Business Modules',
@@ -337,19 +375,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
           : 'Only the business owner can add or remove modules.',
       children: [
         ...modules.map((module) {
-          final key = module['key']!;
+          final key = module['key']! as String;
+          final implemented = module['implemented']! as bool;
           return CheckboxListTile(
             value: _enabledModules.contains(key),
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: Text(module['name']!),
-            subtitle: Text(module['description']!),
-            onChanged: !_isOwner || isSavingModules
+            title: Text(
+              implemented
+                  ? module['name']! as String
+                  : '${module['name']} · Coming Soon',
+            ),
+            subtitle: Text(module['description']! as String),
+            onChanged: !_isOwner || isSavingModules || !implemented
                 ? null
                 : (enabled) {
                     setState(() {
                       if (enabled == true) {
-                        if (!_enabledModules.contains(key)) _enabledModules.add(key);
+                        if (!_enabledModules.contains(key)) {
+                          _enabledModules.add(key);
+                        }
                       } else {
                         _enabledModules.remove(key);
                       }

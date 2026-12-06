@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { IMPLEMENTED_BUSINESS_MODULE_KEYS } = require("../constants/businessModules");
 
 const businessSchema = new mongoose.Schema(
   {
@@ -37,6 +38,21 @@ const businessSchema = new mongoose.Schema(
         return this.businessType && this.businessType !== "other"
           ? [this.businessType]
           : [];
+      },
+      validate: {
+        validator(modules) {
+          return (
+            this.businessType !== "mixed" ||
+            (Array.isArray(modules) &&
+              new Set(modules).size >= 2 &&
+              new Set(modules).size === modules.length &&
+              modules.every((module) =>
+                IMPLEMENTED_BUSINESS_MODULE_KEYS.includes(module),
+              ))
+          );
+        },
+        message:
+          "Mixed businesses require at least two implemented business modules.",
       },
     },
 

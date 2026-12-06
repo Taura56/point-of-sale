@@ -2,33 +2,49 @@ const mongoose = require("mongoose");
 const Service = require("../models/Service");
 const ServiceEntry = require("../models/ServiceEntry");
 
+const parseNumber = (value) => {
+  if (
+    value === undefined ||
+    value === null ||
+    (typeof value !== "number" && typeof value !== "string") ||
+    (typeof value === "string" && value.trim() === "")
+  ) {
+    return NaN;
+  }
+  return Number(value);
+};
+
 // Create a new business service
 const createService = async (req, res) => {
   try {
-    const { name, category, description, serviceFee } = req.body;
+    const { name, category, description, serviceFee } = req.body || {};
+    const normalizedName = typeof name === "string" ? name.trim() : "";
 
-    // Validate required fields
-    if (!name || serviceFee === undefined) {
+    if (!normalizedName || serviceFee === undefined) {
       return res.status(400).json({
         success: false,
         message: "Service name and service fee are required",
       });
     }
 
-    // Validate the service fee
-    const fee = Number(serviceFee);
+    const fee = parseNumber(serviceFee);
+    const categories = Service.schema.path("category").enumValues;
 
-    if (!Number.isFinite(fee) || fee < 0) {
+    if (
+      !Number.isFinite(fee) ||
+      fee < 0 ||
+      (category !== undefined && !categories.includes(category)) ||
+      (description !== undefined && typeof description !== "string")
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Service fee must be a valid non-negative number",
+        message: "Enter a valid service name, category, description and fee",
       });
     }
 
-    // Create the service under the authenticated business
     const service = await Service.create({
       business: req.business._id,
-      name,
+      name: normalizedName,
       category,
       description,
       serviceFee: fee,
@@ -83,7 +99,7 @@ const getServices = async (req, res) => {
 // Update the price of a service belonging to the selected business
 const updateService = async (req, res) => {
   try {
-    const { serviceFee } = req.body;
+    const { serviceFee } = req.body || {};
 
     if (serviceFee === undefined) {
       return res.status(400).json({
@@ -92,7 +108,7 @@ const updateService = async (req, res) => {
       });
     }
 
-    const fee = Number(serviceFee);
+    const fee = parseNumber(serviceFee);
 
     if (!Number.isFinite(fee) || fee < 0) {
       return res.status(400).json({
@@ -134,9 +150,9 @@ const updateService = async (req, res) => {
 const createServiceEntry = async (req, res) => {
   const { serviceId, name, serviceFee, quantity, totalPrice } = req.body || {};
   const normalizedName = typeof name === "string" ? name.trim() : "";
-  const unitPrice = Number(serviceFee);
-  const units = Number(quantity);
-  const submittedTotal = Number(totalPrice);
+  const unitPrice = parseNumber(serviceFee);
+  const units = parseNumber(quantity);
+  const submittedTotal = parseNumber(totalPrice);
 
   if (
     !normalizedName ||

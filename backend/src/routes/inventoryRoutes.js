@@ -11,6 +11,9 @@ const {
 const { protect } = require("../middleware/authMiddleware");
 const { authorizeBusiness } = require("../middleware/businessMiddleware");
 const { authorizeRoles } = require("../middleware/roleMiddleware");
+const { authorizeModule } = require("../middleware/moduleMiddleware");
+
+const inventoryModules = ["accessories_shop", "retail_shop", "mtush"];
 
 const router = express.Router();
 
@@ -19,6 +22,7 @@ router.post(
   "/:businessId/inventory",
   protect,
   authorizeBusiness,
+  authorizeModule(inventoryModules),
   authorizeRoles("owner", "manager", "employee"),
   createInventoryItem
 );
@@ -28,6 +32,7 @@ router.get(
   "/:businessId/inventory",
   protect,
   authorizeBusiness,
+  authorizeModule(inventoryModules),
   getInventoryItems
 );
 
@@ -36,6 +41,7 @@ router.get(
   "/:businessId/inventory/low-stock",
   protect,
   authorizeBusiness,
+  authorizeModule(inventoryModules),
   authorizeRoles("owner", "manager"),
   getLowStockItems
 );
@@ -45,6 +51,7 @@ router.patch(
   "/:businessId/inventory/:itemId",
   protect,
   authorizeBusiness,
+  authorizeModule(inventoryModules),
   authorizeRoles("owner", "manager"),
   updateInventoryItem
 );
@@ -54,6 +61,7 @@ router.delete(
   "/:businessId/inventory/:itemId",
   protect,
   authorizeBusiness,
+  authorizeModule(inventoryModules),
   authorizeRoles("owner", "manager"),
   deleteInventoryItem
 );

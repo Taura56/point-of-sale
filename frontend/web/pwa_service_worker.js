@@ -39,6 +39,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Always serve navigation requests (e.g. /taura) from the network so the Flutter app can handle client-side routing without stale cache interference.
+  if (request.mode === 'navigate') {
+    return;
+  }
+
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
@@ -62,3 +67,4 @@ self.addEventListener('fetch', (event) => {
     })(),
   );
 });
+

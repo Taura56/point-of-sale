@@ -69,4 +69,6 @@ installmentOrderSchema.index(
   { unique: true, sparse: true },
 );
 
-module.exports = mongoose.model("MtushInstallmentOrder", installmentOrderSchema);
+module.exports =
+  mongoose.models.MtushInstallmentOrder ||
+  mongoose.model("MtushInstallmentOrder", installmentOrderSchema);

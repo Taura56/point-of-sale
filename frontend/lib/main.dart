@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'screens/startup_screen.dart';
+import 'admin/screens/admin_login_screen.dart';
+
+import 'package:flutter_web_plugins/url_strategy.dart';
 
 void main() {
+  usePathUrlStrategy();
   runApp(const BusinessManagerApp());
 }
 
@@ -148,7 +152,10 @@ class BusinessManagerApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const StartupScreen(),
+      home: Uri.base.path == '/taura'
+          ? const AdminLoginScreen()
+          : const StartupScreen(),
+      routes: {'/taura': (context) => const AdminLoginScreen()},
     );
   }
 }

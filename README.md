@@ -27,6 +27,18 @@ A business management and point-of-sale application designed to help small and i
 
 The goal of this project is to provide small business owners with a practical digital tool for managing sales, services, inventory, expenses, repairs, and business performance in one place.
 
+## Platform administration
+
+The administrator portal is available at `/taura` and uses the separately protected `/api/admin/` API. To create the initial platform administrator, configure `MONGODB_URI` and `ADMIN_JWT_SECRET` in `backend/.env`, then run:
+
+```powershell
+cd backend
+npm run admin:create
+npm run dev
+```
+
+The creation command prompts for the administrator credentials; no default password is used. Keep `ADMIN_JWT_SECRET` server-side and use a strong randomly generated value. For local Flutter web development, point the app to the backend with `--dart-define=API_BASE_URL=http://localhost:3000/api`.
+
 ## 👨‍💻 Developer
 
 **Taura Anderson**

@@ -49,9 +49,9 @@ class _MtushManagementScreenState extends State<MtushManagementScreen> {
   static const List<_MtushDashboardDisplay> _displayOptions = [
     _MtushDashboardDisplay(
       key: 'mtushDailySales',
-      label: "Today's Total Sales",
+      label: "Today's Total Profit",
       icon: Icons.payments_outlined,
-      metricPath: 'collected.cash',
+      metricPath: 'profit.total',
       isCurrency: true,
       isTodayMetric: true,
     ),
@@ -1163,6 +1163,106 @@ class _MtushManagementScreenState extends State<MtushManagementScreen> {
     );
   }
 
+  Widget _buildSectionTitle(String title, {String? subtitle}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF1565C0),
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: TextStyle(color: Colors.blueGrey.shade700, fontSize: 13),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMtushMetricCard({
+    required String title,
+    required String value,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Card(
+      elevation: 2,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Color(0xFFE3F2FD)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: const Color(0xFFE3F2FD),
+              child: Icon(icon, color: color),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: Colors.blueGrey.shade700,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetricCardsRow(List<Widget> cards) {
+    final width = (MediaQuery.sizeOf(context).width - 32)
+        .clamp(0.0, 1000.0)
+        .toDouble();
+    final columns = width >= 900
+        ? 3
+        : width >= 600
+        ? 2
+        : 1;
+    final cardWidth = columns == 1
+        ? width
+        : (width - (columns - 1) * 12) / columns;
+
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: cards
+          .map((card) => SizedBox(width: cardWidth, child: card))
+          .toList(),
+    );
+  }
+
   Widget _buildReports() {
     if (!_canManageMtush) {
       return const Center(
@@ -1176,90 +1276,104 @@ class _MtushManagementScreenState extends State<MtushManagementScreen> {
       );
     }
 
+    final metrics = _reportMetrics;
+    final collected = metrics['collected'] ?? {};
+    final revenue = metrics['revenue'] ?? {};
+    final cogs = metrics['cogs'] ?? {};
+    final profit = metrics['profit'] ?? {};
+    final inventory = metrics['inventory'] ?? {};
+    final outstanding = metrics['outstanding'] ?? {};
+
     return RefreshIndicator(
       onRefresh: () => _loadReportPeriod(_reportPeriod),
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            'Mtush reports',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+          _buildSectionTitle('Reporting Period'),
           const SizedBox(height: 12),
+
           DropdownButtonFormField<String>(
             initialValue: _reportPeriod,
-            decoration: const InputDecoration(
-              labelText: 'Reporting period',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 14,
+              ),
             ),
             items: const [
               DropdownMenuItem(value: 'daily', child: Text('Today')),
               DropdownMenuItem(value: 'weekly', child: Text('This week')),
               DropdownMenuItem(value: 'monthly', child: Text('This month')),
             ],
-            onChanged: _isRefreshing
-                ? null
-                : (value) {
-                    if (value != null) _loadReportPeriod(value);
-                  },
+            onChanged: (value) {
+              if (value != null) {
+                _loadReportPeriod(value);
+              }
+            },
           ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              SizedBox(
-                width: 190,
-                child: _metricCard(
-                  'Collected sales',
-                  _formatCurrency(
-                    _metricValue(_reportMetrics, 'collected.cash'),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 190,
-                child: _metricCard(
-                  'Sales revenue',
-                  _formatCurrency(
-                    _metricValue(_reportMetrics, 'revenue.total'),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 190,
-                child: _metricCard(
-                  'Cost of goods sold',
-                  _formatCurrency(_metricValue(_reportMetrics, 'cogs.total')),
-                ),
-              ),
-              SizedBox(
-                width: 190,
-                child: _metricCard(
-                  'Gross profit',
-                  _formatCurrency(_metricValue(_reportMetrics, 'profit.total')),
-                ),
-              ),
-              SizedBox(
-                width: 190,
-                child: _metricCard(
-                  'Current stock value',
-                  _formatCurrency(
-                    _metricValue(_reportMetrics, 'inventory.value'),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 190,
-                child: _metricCard(
-                  'Outstanding installments',
-                  _formatCurrency(
-                    _metricValue(_reportMetrics, 'outstanding.amount'),
-                  ),
-                ),
-              ),
-            ],
-          ),
+
+          const SizedBox(height: 24),
+
+          _buildSectionTitle('Financial Overview'),
+          const SizedBox(height: 12),
+
+          _buildMetricCardsRow([
+            _buildMtushMetricCard(
+              title: 'Collected Sales',
+              value: _formatCurrency(collected['cash']),
+              icon: Icons.payments_outlined,
+              color: const Color(0xFF1565C0),
+            ),
+            _buildMtushMetricCard(
+              title: 'Sales Revenue',
+              value: _formatCurrency(revenue['total']),
+              icon: Icons.trending_up,
+              color: const Color(0xFF1565C0),
+            ),
+            _buildMtushMetricCard(
+              title: 'Cost of Goods Sold',
+              value: _formatCurrency(cogs['total']),
+              icon: Icons.shopping_cart_outlined,
+              color: Colors.deepOrange,
+            ),
+            _buildMtushMetricCard(
+              title: 'Gross Profit',
+              value: _formatCurrency(profit['total']),
+              icon: Icons.account_balance_wallet_outlined,
+              color: const Color(0xFF2E7D32),
+            ),
+          ]),
+
+          const SizedBox(height: 24),
+
+          _buildSectionTitle('Inventory Overview'),
+          const SizedBox(height: 12),
+
+          _buildMetricCardsRow([
+            _buildMtushMetricCard(
+              title: 'Current Stock Value',
+              value: _formatCurrency(inventory['value']),
+              icon: Icons.inventory_2_outlined,
+              color: const Color(0xFF1565C0),
+            ),
+          ]),
+
+          const SizedBox(height: 24),
+
+          _buildSectionTitle('Lipa Mdogo Mdogo Overview'),
+          const SizedBox(height: 12),
+
+          _buildMetricCardsRow([
+            _buildMtushMetricCard(
+              title: 'Outstanding Installments',
+              value: _formatCurrency(outstanding['amount']),
+              icon: Icons.pending_actions_outlined,
+              color: Colors.deepOrange,
+            ),
+          ]),
         ],
       ),
     );
@@ -1385,7 +1499,7 @@ class _MtushManagementScreenState extends State<MtushManagementScreen> {
                       (_integer(line.quantity.text))),
             );
             return AlertDialog(
-              title: const Text('New Lipa Mdogo Mdogo order'),
+              title: const Text('New Lipa Mdogo order'),
               content: SizedBox(
                 width: 620,
                 child: SingleChildScrollView(
@@ -2055,3 +2169,4 @@ class _MtushWeeklyProfitPainter extends CustomPainter {
         oldDelegate.amounts != amounts;
   }
 }
+
