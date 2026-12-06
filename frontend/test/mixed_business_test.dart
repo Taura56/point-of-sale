@@ -279,9 +279,11 @@ void main() {
 
         expect(find.text('Module Performance'), findsOneWidget);
         expect(find.text('Cyber Café'), findsOneWidget);
+        expect(find.text('Accessories Shop'), findsOneWidget);
+        expect(find.text('Accessories Shop Performance'), findsOneWidget);
         expect(find.text('Mtush'), findsOneWidget);
         expect(find.text('Repair Jobs and Collections'), findsOneWidget);
-        expect(find.text('KSh 1500'), findsOneWidget);
+        expect(find.text('KSh 1750'), findsOneWidget);
         expect(find.text('Mtush Sales & Collections'), findsOneWidget);
         expect(
           find.text('Mtush Purchases & Stock Buying Costs'),
@@ -393,12 +395,17 @@ void main() {
         return http.Response(
           jsonEncode({
             'data': {
-              'enabledModules': ['cybercafe', 'phone_repair', 'mtush'],
+              'enabledModules': [
+                'cybercafe',
+                'phone_repair',
+                'accessories_shop',
+                'mtush',
+              ],
               'combined': {
-                'income': 1500,
-                'expenses': 250,
-                'profit': 900,
-                'transactionCount': 7,
+                'income': 1750,
+                'expenses': 270,
+                'profit': 1000,
+                'transactionCount': 9,
               },
               'businesses': [
                 {
@@ -408,6 +415,14 @@ void main() {
                   'expenses': 100,
                   'profit': 700,
                   'transactionCount': 4,
+                },
+                {
+                  'key': 'accessories_shop',
+                  'name': 'Accessories Shop',
+                  'income': 250,
+                  'expenses': 20,
+                  'profit': 100,
+                  'transactionCount': 2,
                 },
                 {
                   'key': 'mtush',

@@ -39,6 +39,8 @@ npm run dev
 
 The creation command prompts for the administrator credentials; no default password is used. Keep `ADMIN_JWT_SECRET` server-side and use a strong randomly generated value. For local Flutter web development, point the app to the backend with `--dart-define=API_BASE_URL=http://localhost:3000/api`.
 
+For the Render-hosted Flutter static site, add **Rewrite** rules in the Render Dashboard from `/taura` and `/taura/*` to `/index.html`. These let Flutter handle direct loads of the client-side admin route instead of Render returning a 404.
+
 ## 👨‍💻 Developer
 
 **Taura Anderson**

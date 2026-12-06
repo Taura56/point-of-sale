@@ -8,14 +8,54 @@ const { getRepairMetrics } = require("../repair/services/repairReportingService"
 const moduleLabelMap = {
   cybercafe: "Cyber Café",
   phone_repair: "Phone Repair",
+  accessories_shop: "Accessories Shop",
   mtush: "Mtush",
 };
+
+const mtushProductCategories = new Set([
+  "mens_clothing",
+  "womens_clothing",
+  "unisex_clothing",
+  "mens_shoes",
+  "womens_shoes",
+]);
 
 const rounded = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 const amount = (value) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
 };
+
+const isMtushProduct = (item) =>
+  mtushProductCategories.has(item?.category) ||
+  (item?.category === "other" &&
+    (item.gender != null || item.productType != null));
+
+const getProductSalesForRange = async (businessId, startDate, endDate) =>
+  ProductSale.find({
+    business: businessId,
+    paymentStatus: "paid",
+    createdAt: { $gte: startDate, $lt: endDate },
+  })
+    .select("quantity totalAmount profitPerUnit item")
+    .populate("item", "costPrice category gender productType")
+    .lean();
+
+const summarizeProductSales = (sales) => ({
+  income: rounded(
+    sales.reduce((total, sale) => total + amount(sale.totalAmount), 0),
+  ),
+  grossProfit: rounded(
+    sales.reduce((total, sale) => {
+      const quantity = amount(sale.quantity);
+      const unitCost = Number.isFinite(sale.profitPerUnit)
+        ? amount(sale.totalAmount) / quantity - sale.profitPerUnit
+        : amount(sale.item?.costPrice);
+      return total + amount(sale.totalAmount) - quantity * unitCost;
+    }, 0),
+  ),
+  transactionCount: sales.length,
+});
 
 const parseDateRange = (query) => {
   if (query.startDate === undefined && query.endDate === undefined) {
@@ -44,17 +84,15 @@ const parseDateRange = (query) => {
   return { startDate, endDate };
 };
 
-const getMtushSummary = async (businessId, startDate, endDate) => {
+const getMtushSummary = async (
+  businessId,
+  startDate,
+  endDate,
+  { isMixed = false } = {},
+) => {
   const dateRange = { $gte: startDate, $lt: endDate };
   const [sales, orders] = await Promise.all([
-    ProductSale.find({
-      business: businessId,
-      paymentStatus: "paid",
-      createdAt: dateRange,
-    })
-      .select("quantity totalAmount profitPerUnit item")
-      .populate("item", "costPrice")
-      .lean(),
+    getProductSalesForRange(businessId, startDate, endDate),
     MtushInstallmentOrder.find({
       business: businessId,
       status: { $ne: "cancelled" },
@@ -64,17 +102,9 @@ const getMtushSummary = async (businessId, startDate, endDate) => {
       .lean(),
   ]);
 
-  const salesIncome = sales.reduce(
-    (total, sale) => total + amount(sale.totalAmount),
-    0,
+  const salesMetrics = summarizeProductSales(
+    isMixed ? sales.filter((sale) => isMtushProduct(sale.item)) : sales,
   );
-  const salesProfit = sales.reduce((total, sale) => {
-    const quantity = amount(sale.quantity);
-    const unitCost = Number.isFinite(sale.profitPerUnit)
-      ? amount(sale.totalAmount) / quantity - sale.profitPerUnit
-      : amount(sale.item?.costPrice);
-    return total + amount(sale.totalAmount) - quantity * unitCost;
-  }, 0);
   const orderIncome = orders.reduce(
     (total, order) => total + amount(order.totalAmount),
     0,
@@ -89,10 +119,24 @@ const getMtushSummary = async (businessId, startDate, endDate) => {
   }, 0);
 
   return {
-    income: rounded(salesIncome + orderIncome),
-    grossProfit: rounded(salesProfit + orderProfit),
-    transactionCount: sales.length + orders.length,
+    income: rounded(salesMetrics.income + orderIncome),
+    grossProfit: rounded(salesMetrics.grossProfit + orderProfit),
+    transactionCount: salesMetrics.transactionCount + orders.length,
   };
+};
+
+const getAccessoriesSummary = async (
+  businessId,
+  startDate,
+  endDate,
+  { isMixed = false } = {},
+) => {
+  const sales = await getProductSalesForRange(businessId, startDate, endDate);
+  return summarizeProductSales(
+    isMixed
+      ? sales.filter((sale) => sale.item && !isMtushProduct(sale.item))
+      : sales,
+  );
 };
 
 const buildCombinedSummary = ({ enabledModules, moduleMetrics, expenses }) => {
@@ -203,6 +247,17 @@ const getBusinessSummaryForRange = async (
           businessId,
           startDate,
           endDate,
+          { isMixed: business.businessType === "mixed" },
+        );
+        return;
+      }
+
+      if (moduleKey === "accessories_shop") {
+        moduleMetrics[moduleKey] = await getAccessoriesSummary(
+          businessId,
+          startDate,
+          endDate,
+          { isMixed: business.businessType === "mixed" },
         );
       }
     }),
@@ -327,5 +382,6 @@ const getBusinessSummary = async (req, res) => {
 
 module.exports = {
   buildCombinedSummary,
+  getAccessoriesSummary,
   getBusinessSummary,
 };

@@ -175,7 +175,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
             data['enabledModules'].any(
               (module) =>
                   module is! String ||
-                  !['cybercafe', 'phone_repair', 'mtush'].contains(module),
+                  ![
+                    'cybercafe',
+                    'phone_repair',
+                    'accessories_shop',
+                    'mtush',
+                  ].contains(module),
             )) {
           throw Exception('Unable to load Mixed Business report data.');
         }
@@ -234,7 +239,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
           }
         }
 
-        await Future.wait(enabledModules.map(loadModuleReport));
+        await Future.wait(
+          enabledModules
+              .where((module) => module != 'accessories_shop')
+              .map(loadModuleReport),
+        );
         if (!mounted) return;
         setState(() {
           mixedMetrics = Map<String, dynamic>.from(data);
@@ -727,6 +736,38 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   List<Widget> _buildMixedModuleReports() {
     final sections = <Widget>[];
+
+    if (mixedEnabledModules.contains('accessories_shop')) {
+      Map? accessoriesSummary;
+      final businesses = mixedMetrics['businesses'];
+      if (businesses is List) {
+        for (final business in businesses.whereType<Map>()) {
+          if (business['key'] == 'accessories_shop') {
+            accessoriesSummary = business;
+            break;
+          }
+        }
+      }
+
+      sections.add(_buildSectionTitle('Accessories Shop Performance'));
+      sections.add(
+        _buildReportCard('Accessories Sales', [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Income ${_formatCurrency(_amount(accessoriesSummary?['income']))}',
+            ),
+            subtitle: Text(
+              'Expenses ${_formatCurrency(_amount(accessoriesSummary?['expenses']))} · '
+              'Profit ${_formatCurrency(_amount(accessoriesSummary?['profit']))}',
+            ),
+            trailing: Text(
+              '${_amount(accessoriesSummary?['transactionCount']).toInt()} transactions',
+            ),
+          ),
+        ]),
+      );
+    }
 
     if (mixedEnabledModules.contains('mtush')) {
       sections.add(_buildSectionTitle('Mtush Performance'));

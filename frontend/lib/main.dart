@@ -152,10 +152,13 @@ class BusinessManagerApp extends StatelessWidget {
           ),
         ),
       ),
-      home: Uri.base.path == '/taura'
+      home: Uri.base.path.replaceFirst(RegExp(r'/+$'), '') == '/taura'
           ? const AdminLoginScreen()
           : const StartupScreen(),
-      routes: {'/taura': (context) => const AdminLoginScreen()},
+      routes: {
+        '/taura': (context) => const AdminLoginScreen(),
+        '/taura/': (context) => const AdminLoginScreen(),
+      },
     );
   }
 }
